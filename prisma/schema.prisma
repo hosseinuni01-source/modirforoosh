@@ -1,0 +1,190 @@
+// ModirForoosh - Prisma Schema (Multi-tenant SaaS for online shops)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// Shop (User / Store) — the tenant root
+// ─────────────────────────────────────────────
+model Shop {
+  id                   String   @id @default(cuid())
+  name                 String
+  ownerName            String
+  email                String   @unique
+  passwordHash         String
+  role                 String   @default("USER") // "USER" | "SUPER_ADMIN"
+  plan                 String   @default("FREE") // "FREE" | "PRO"
+  planExpiresAt        DateTime?
+  instagram            String?
+  whatsapp             String?
+  website              String?
+  defaultLeadDays      Int      @default(30)
+  defaultPackagingCost Int      @default(18000)
+  createdAt            DateTime @default(now())
+
+  categories      Category[]
+  products        Product[]
+  customers       Customer[]
+  orders          Order[]
+  purchases       Purchase[]
+  expenses        Expense[]
+  subscriptionPayments SubscriptionPayment[]
+}
+
+// ─────────────────────────────────────────────
+// SubscriptionPayment — manual card-to-card plan upgrade requests
+// ─────────────────────────────────────────────
+model SubscriptionPayment {
+  id           String    @id @default(cuid())
+  shopId       String
+  amount       Int
+  planName     String    @default("PRO_MONTHLY") // "PRO_MONTHLY"
+  trackingCode String    // کد پیگیری / ۴ رقم آخر کارت
+  status       String    @default("PENDING") // "PENDING" | "APPROVED" | "REJECTED"
+  note         String?
+  createdAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+}
+
+// ─────────────────────────────────────────────
+// Category
+// ─────────────────────────────────────────────
+model Category {
+  id       String @id @default(cuid())
+  shopId   String
+  name     String
+
+  shop      Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  products  Product[]
+
+  @@index([shopId])
+}
+
+// ─────────────────────────────────────────────
+// Product — supports dynamic per-shop attributes via JSON string
+// e.g. attributes: '[{"key":"رنگ","value":"مشکی"}]'
+// ─────────────────────────────────────────────
+model Product {
+  id          String   @id @default(cuid())
+  shopId      String
+  categoryId  String?
+  code        String
+  name        String
+  buyPrice    Int      @default(0)
+  sellPrice   Int      @default(0)
+  stock       Int      @default(0)
+  minStock    Int      @default(0)
+  baseSales30d Int     @default(0)
+  attributes  String   @default("[]") // JSON string: [{"key":"رنگ","value":"مشکی"}]
+
+  createdAt DateTime @default(now())
+
+  shop      Shop       @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  category  Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orders    Order[]
+  purchases Purchase[]
+
+  @@index([shopId])
+  @@index([categoryId])
+}
+
+// ─────────────────────────────────────────────
+// Customer
+// ─────────────────────────────────────────────
+model Customer {
+  id        String   @id @default(cuid())
+  shopId    String
+  name      String
+  phone     String
+  city      String?
+  address   String?
+  instagram String?
+  createdAt DateTime @default(now())
+
+  shop   Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([shopId])
+}
+
+// ─────────────────────────────────────────────
+// Order
+// channel: "INSTAGRAM" | "WEBSITE" | "WHATSAPP" | "TELEGRAM" | "OTHER"
+// paymentStatus: "PENDING" | "PAID" | "REFUNDED"
+// shippingStatus: "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED" | "RETURNED"
+// ─────────────────────────────────────────────
+model Order {
+  id             String   @id @default(cuid())
+  shopId         String
+  orderCode      String
+  customerId     String
+  productId      String
+  qty            Int      @default(1)
+  unitPrice      Int      @default(0)
+  unitCost      Int      @default(0)
+  packagingCost  Int      @default(0) // snapshot of shop defaultPackagingCost at order time
+  channel        String   @default("INSTAGRAM")
+  paymentStatus  String   @default("PENDING")
+  shippingStatus String   @default("PROCESSING")
+  date           DateTime @default(now())
+  note           String?
+  createdAt      DateTime @default(now())
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, orderCode])
+  @@index([shopId])
+  @@index([customerId])
+  @@index([productId])
+}
+
+// ─────────────────────────────────────────────
+// Purchase — buying from supplier
+// status: "PENDING" | "RECEIVED" | "CANCELLED"
+// ─────────────────────────────────────────────
+model Purchase {
+  id           String   @id @default(cuid())
+  shopId       String
+  purchaseCode String
+  supplier     String
+  productId    String
+  qty          Int      @default(1)
+  unitCost     Int      @default(0)
+  date         DateTime @default(now())
+  status       String   @default("PENDING")
+  createdAt    DateTime @default(now())
+
+  shop    Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, purchaseCode])
+  @@index([shopId])
+}
+
+// ─────────────────────────────────────────────
+// Expense — miscellaneous business costs
+// ─────────────────────────────────────────────
+model Expense {
+  id        String   @id @default(cuid())
+  shopId    String
+  title     String
+  category  String?
+  amount    Int      @default(0)
+  date      DateTime @default(now())
+  note      String?
+  createdAt DateTime @default(now())
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId])
+}
