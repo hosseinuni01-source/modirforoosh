@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: "file:./ci.db?connection_limit=1"
+      JWT_SECRET: "ci-only-secret-at-least-32-characters-long"
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Syntax check
+        run: |
+          for f in $(find src scripts tests -name '*.js'); do node --check "$f"; done
+      - run: npx prisma validate
+      - run: npx prisma db push
+      - run: npm test
+      - name: Smoke test health endpoint
+        run: |
+          node src/server.js &
+          sleep 3
+          curl -fs http://localhost:3000/api/health
