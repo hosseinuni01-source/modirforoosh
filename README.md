@@ -56,3 +56,10 @@ prisma/schema.prisma اسکیمای دیتابیس (۸ جدول)
 public/index.html    رابط کاربری تک‌فایلی
 scripts/             اسکریپت ساخت سوپرادمین
 ```
+
+## کنترل نسخه و کیفیت
+
+- تاریخچه تغییرات در [CHANGELOG.md](CHANGELOG.md) و قوانین شاخه‌بندی، کامیت و
+  نسخه‌بندی (Semantic Versioning) در [CONTRIBUTING.md](CONTRIBUTING.md) آمده است.
+- تست‌های واحد با `npm test` اجرا می‌شوند و روی هر push، خط لوله CI گیت‌هاب
+  (نصب، بررسی نحو، اعتبارسنجی اسکیما، تست و بررسی سلامت API) را اجرا می‌کند.
